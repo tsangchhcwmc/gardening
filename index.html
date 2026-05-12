@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>柑橘樂園填色遊戲 V2</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #fff7ed;
+            touch-action: none;
+        }
+        .canvas-container {
+            position: relative;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        canvas {
+            cursor: crosshair;
+            background-color: white;
+            border-radius: 8px;
+        }
+        .brush-preview {
+            border: 1px solid #ddd;
+            background-color: #ff8c00;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .thumbnail:hover {
+            transform: scale(1.05);
+            transition: transform 0.2s;
+        }
+        .active-thumb {
+            border: 4px solid #f97316;
+            background-color: #ffedd5;
+        }
+        .tool-btn.active {
+            background-color: #f97316;
+            color: white;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 font-sans">
+
+    <header class="text-center mb-6">
+        <h1 class="text-4xl font-bold text-orange-600 mb-2">🍊 柑橘樂園填色遊戲 V2</h1>
+        <p class="text-gray-600">新增 4 款圖案與多種專業畫筆，開始創作吧！</p>
+    </header>
+
+    <div class="flex flex-col lg:flex-row gap-6 w-full max-w-7xl">
+        
+        <!-- 左側：圖案選擇 (增加至 8 張) -->
+        <aside class="flex flex-row lg:flex-col gap-3 overflow-x-auto lg:overflow-y-auto lg:w-56 bg-white p-4 rounded-xl shadow-md">
+            <h2 class="hidden lg:block font-bold text-gray-700 mb-2 border-b pb-2">選擇圖案</h2>
+            
+            <div id="thumb-orange" class="thumbnail cursor-pointer bg-gray-50 p-2 rounded active-thumb" onclick="loadPattern('orange')">
+                <p class="text-center text-xs font-bold">1. 甜橙</p>
+            </div>
+            <div id="thumb-lemon" class="thumbnail cursor-pointer bg-gray-50 p-2 rounded" onclick="loadPattern('lemon')">
+                <p class="text-center text-xs font-bold">2. 檸檬</p>
+            </div>
+            <div id="thumb-grapefruit" class="thumbnail cursor-pointer bg-gray-50 p-2 rounded" onclick="loadPattern('grapefruit')">
+                <p class="text-center text-xs font-bold">3. 葡萄柚</p>
+            </div>
+            <div id="thumb-lime" class="thumbnail cursor-pointer bg-gray-50 p-2 rounded" onclick="loadPattern('lime')">
+                <p class="text-center text-xs font-bold">4. 酸橙</p>
+            </div>
+            <!-- 新增加的 4 張 -->
+            <div id="thumb-kumquat" class="thumbnail cursor-pointer bg-gray-50 p-2 rounded" onclick="loadPattern('kumquat')">
+                <p class="text-center text-xs font-bold">5. 金桔 (一串)</p>
+            </div>
+            <div id="thumb-pomelo" class="thumbnail cursor-pointer bg-gray-50 p-2 rounded" onclick="loadPattern('pomelo')">
+                <p class="text-center text-xs font-bold">6. 文旦柚子</p>
+            </div>
+            <div id="thumb-bloodorange" class="thumbnail cursor-pointer bg-gray-50 p-2 rounded" onclick="loadPattern('bloodorange')">
+                <p class="text-center text-xs font-bold">7. 血橙切片</p>
+            </div>
+            <div id="thumb-spirit" class="thumbnail cursor-pointer bg-gray-50 p-2 rounded" onclick="loadPattern('spirit')">
+                <p class="text-center text-xs font-bold">8. 柑橘小精靈</p>
+            </div>
+        </aside>
+
+        <!-- 中間：畫布區域 -->
+        <main class="flex-1 flex flex-col items-center">
+            <div class="canvas-container bg-white p-2 rounded-xl border-4 border-orange-200">
+                <canvas id="drawingCanvas" width="600" height="600" class="max-w-full h-auto"></canvas>
+            </div>
+            
+            <div class="flex gap-4 mt-6 flex-wrap justify-center">
+                <button onclick="clearCanvas()" class="bg-red-500 hover:bg-red-600 text-white px-6 py-2 rounded-full font-bold transition shadow-md">全部清除</button>
+                <button onclick="undo()" class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2 rounded-full font-bold transition shadow-md">復原</button>
+                <button onclick="downloadImage()" class="bg-green-500 hover:bg-green-600 text-white px-6 py-2 rounded-full font-bold transition shadow-md">儲存作品</button>
+            </div>
+        </main>
+
+        <!-- 右側：工具欄 -->
+        <aside class="w-full lg:w-72 bg-white p-6 rounded-xl shadow-md">
+            <!-- 畫筆類型 -->
+            <div class="mb-6">
+                <h2 class="font-bold text-gray-700 mb-3 border-b pb-2">畫筆類型</h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="setBrushType('round')" id="btn-round" class="tool-btn active border p-2 rounded text-sm hover:bg-orange-50 transition">● 圓形筆</button>
+                    <button onclick="setBrushType('brush')" id="btn-brush" class="tool-btn border p-2 rounded text-sm hover:bg-orange-50 transition">🖌️ 毛筆</button>
+                    <button onclick="setBrushType('pen')" id="btn-pen" class="tool-btn border p-2 rounded text-sm hover:bg-orange-50 transition">✒️ 鋼筆</button>
+                    <button onclick="setBrushType('spray')" id="btn-spray" class="tool-btn border p-2 rounded text-sm hover:bg-orange-50 transition">💨 噴漆</button>
+                </div>
+            </div>
+
+            <!-- 顏色選擇 -->
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-600 mb-2 font-bold">專屬調色盤</label>
+                <div class="grid grid-cols-5 gap-2" id="color-palette">
+                    <!-- 橘黃系 -->
+                    <div class="w-8 h-8 rounded-full cursor-pointer border shadow-sm" style="background-color: #ff8c00;" onclick="setColor('#ff8c00')"></div>
+                    <div class="w-8 h-8 rounded-full cursor-pointer border shadow-sm" style="background-color: #ffa500;" onclick="setColor('#ffa500')"></div>
+                    <div class="w-8 h-8 rounded-full cursor-pointer border shadow-sm" style="background-color: #ff4500;" onclick="setColor('#ff4500')"></div>
+                    <div class="w-8 h-8 rounded-full cursor-pointer border shadow-sm" style="background-color: #ffff00;" onclick="setColor('#ffff00')"></div>
+                    <div class="w-8 h-8 rounded-full cursor-pointer border shadow-sm" style="background-color: #ffd700;" onclick="setColor('#ffd700')"></div>
+                    <!-- 葉子/血橙/果皮系 -->
+                    <div class="w-8 h-8 rounded-full cursor-pointer border shadow-sm" style="background-color: #32cd32;" onclick="setColor('#32cd32')"></div>
+                    <div class="w-8 h-8 rounded-full cursor-pointer border shadow-sm" style="background-color: #228b22;" onclick="setColor('#228b22')"></div>
+                    <div class="w-8 h-8 rounded-full cursor-pointer border shadow-sm" style="background-color: #8b0000;" onclick="setColor('#8b0000')"></div>
+                    <div class="w-8 h-8 rounded-full cursor-pointer border shadow-sm" style="background-color: #ffffff;" onclick="setColor('#ffffff')"></div>
+                    <div class="w-8 h-8 rounded-full cursor-pointer border shadow-sm" style="background-color: #000000;" onclick="setColor('#000000')"></div>
+                </div>
+                <div class="mt-3">
+                    <input type="color" id="colorPicker" onchange="setColor(this.value)" class="w-full h-8 rounded cursor-pointer">
+                </div>
+            </div>
+
+            <!-- 筆觸大小 -->
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-600 mb-2 flex justify-between font-bold">
+                    畫筆大小 <span id="sizeLabel">15</span>
+                </label>
+                <input type="range" min="1" max="60" value="15" class="w-full accent-orange-500" id="sizeRange" oninput="setSize(this.value)">
+                <div class="flex justify-center mt-3 h-16 items-center">
+                    <div id="preview" class="brush-preview" style="width: 15px; height: 15px;"></div>
+                </div>
+            </div>
+
+            <div class="p-3 bg-blue-50 rounded-lg border border-blue-100">
+                <p class="text-xs text-blue-800 leading-relaxed">
+                    ✨ <strong>畫筆說明：</strong><br>
+                    - 毛筆：適合寫書法或渲染。<br>
+                    - 噴漆：點擊不放可製作噴霧感。
+                </p>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('drawingCanvas');
+        const ctx = canvas.getContext('2d');
+        const preview = document.getElementById('preview');
+        
+        let painting = false;
+        let brushColor = '#ff8c00';
+        let brushSize = 15;
+        let brushType = 'round';
+        let currentPattern = 'orange';
+        let history = [];
+
+        window.onload = () => {
+            saveState(); // 保存空白狀態
+            loadPattern('orange');
+            
+            canvas.addEventListener('mousedown', startPosition);
+            canvas.addEventListener('mouseup', finishedPosition);
+            canvas.addEventListener('mousemove', draw);
+            
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                startPosition(e.touches[0]);
+            }, { passive: false });
+            canvas.addEventListener('touchend', finishedPosition);
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                draw(e.touches[0]);
+            }, { passive: false });
+        };
+
+        function saveState() {
+            if (history.length > 20) history.shift();
+            history.push(canvas.toDataURL());
+        }
+
+        function undo() {
+            if (history.length > 1) {
+                history.pop();
+                const img = new Image();
+                img.src = history[history.length - 1];
+                img.onload = () => {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0);
+                };
+            }
+        }
+
+        function startPosition(e) {
+            painting = true;
+            if (brushType !== 'spray') {
+                draw(e);
+            } else {
+                sprayInterval = setInterval(() => draw(e), 30);
+            }
+        }
+
+        function finishedPosition() {
+            painting = false;
+            if (typeof sprayInterval !== 'undefined') clearInterval(sprayInterval);
+            ctx.beginPath();
+            drawPatternLines();
+            saveState();
+        }
+
+        function draw(e) {
+            if (!painting) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            ctx.strokeStyle = brushColor;
+            ctx.fillStyle = brushColor;
+
+            if (brushType === 'round') {
+                ctx.lineWidth = brushSize;
+                ctx.lineCap = 'round';
+                ctx.lineTo(x, y);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+            } else if (brushType === 'brush') {
+                // 模擬毛筆：速度感
+                ctx.lineWidth = brushSize * (0.5 + Math.random() * 0.5);
+                ctx.lineCap = 'round';
+                ctx.lineTo(x, y);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+            } else if (brushType === 'pen') {
+                ctx.lineWidth = Math.max(1, brushSize / 4);
+                ctx.lineCap = 'butt';
+                ctx.lineTo(x, y);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+            } else if (brushType === 'spray') {
+                for (let i = 0; i < 20; i++) {
+                    const offset = Math.random() * brushSize * 2;
+                    const angle = Math.random() * Math.PI * 2;
+                    const sx = x + Math.cos(angle) * offset;
+                    const sy = y + Math.sin(angle) * offset;
+                    ctx.fillRect(sx, sy, 1.5, 1.5);
+                }
+            }
+        }
+
+        function setBrushType(type) {
+            brushType = type;
+            document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById('btn-' + type).classList.add('active');
+        }
+
+        function setColor(color) {
+            brushColor = color;
+            preview.style.backgroundColor = color;
+            document.getElementById('colorPicker').value = color;
+        }
+
+        function setSize(size) {
+            brushSize = parseInt(size);
+            document.getElementById('sizeLabel').innerText = size;
+            preview.style.width = size + 'px';
+            preview.style.height = size + 'px';
+        }
+
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawPatternLines();
+            saveState();
+        }
+
+        function loadPattern(type) {
+            currentPattern = type;
+            document.querySelectorAll('.thumbnail').forEach(el => el.classList.remove('active-thumb'));
+            document.getElementById('thumb-' + type).classList.add('active-thumb');
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawPatternLines();
+            saveState();
+        }
+
+        function drawPatternLines() {
+            ctx.save();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+
+            if (currentPattern === 'orange') {
+                ctx.arc(300, 350, 200, 0, Math.PI * 2);
+                ctx.moveTo(300, 150); ctx.lineTo(300, 100);
+                ctx.moveTo(300, 100); ctx.quadraticCurveTo(350, 100, 380, 150); ctx.quadraticCurveTo(320, 170, 300, 100);
+            } else if (currentPattern === 'lemon') {
+                ctx.ellipse(300, 300, 220, 150, 0, 0, Math.PI * 2);
+                ctx.moveTo(80, 300); ctx.arc(80, 300, 20, Math.PI * 0.5, Math.PI * 1.5);
+                ctx.moveTo(520, 300); ctx.arc(520, 300, 20, Math.PI * 1.5, Math.PI * 0.5);
+            } else if (currentPattern === 'grapefruit') {
+                ctx.arc(300, 300, 250, 0, Math.PI * 2);
+                ctx.stroke(); ctx.beginPath(); ctx.arc(300, 300, 235, 0, Math.PI * 2);
+                for(let i=0; i<8; i++) {
+                    const a = (i * Math.PI * 2) / 8;
+                    ctx.moveTo(300, 300); ctx.lineTo(300 + Math.cos(a) * 230, 300 + Math.sin(a) * 230);
+                }
+            } else if (currentPattern === 'lime') {
+                ctx.moveTo(150, 200); ctx.bezierCurveTo(100, 400, 300, 550, 500, 450); ctx.bezierCurveTo(550, 350, 450, 150, 300, 120); ctx.closePath();
+            } else if (currentPattern === 'kumquat') {
+                // 5. 金桔 一串
+                for(let i=0; i<3; i++){
+                    ctx.moveTo(250+i*60, 300+i*40);
+                    ctx.ellipse(250+i*60, 300+i*40, 60, 40, 0.5, 0, Math.PI*2);
+                }
+                ctx.moveTo(250, 250); ctx.lineTo(350, 150);
+            } else if (currentPattern === 'pomelo') {
+                // 6. 文旦柚子 (梨形)
+                ctx.moveTo(300, 100);
+                ctx.bezierCurveTo(150, 100, 100, 500, 300, 550);
+                ctx.bezierCurveTo(500, 500, 450, 100, 300, 100);
+            } else if (currentPattern === 'bloodorange') {
+                // 7. 血橙切片 (半圓)
+                ctx.arc(300, 300, 250, 0, Math.PI, true);
+                ctx.closePath();
+                for(let i=0; i<=6; i++) {
+                    const a = (i * Math.PI) / 6;
+                    ctx.moveTo(300, 300); ctx.lineTo(300 + Math.cos(a) * 240, 300 - Math.sin(a) * 240);
+                }
+            } else if (currentPattern === 'spirit') {
+                // 8. 柑橘小精靈 (帶眼睛手腳)
+                ctx.arc(300, 300, 150, 0, Math.PI * 2);
+                // 眼睛
+                ctx.moveTo(260, 270); ctx.arc(250, 270, 15, 0, Math.PI*2);
+                ctx.moveTo(360, 270); ctx.arc(350, 270, 15, 0, Math.PI*2);
+                // 笑容
+                ctx.moveTo(250, 350); ctx.quadraticCurveTo(300, 400, 350, 350);
+                // 手腳
+                ctx.moveTo(150, 300); ctx.lineTo(100, 320);
+                ctx.moveTo(450, 300); ctx.lineTo(500, 320);
+                ctx.moveTo(250, 450); ctx.lineTo(230, 520);
+                ctx.moveTo(350, 450); ctx.lineTo(370, 520);
+            }
+
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function downloadImage() {
+            const link = document.createElement('a');
+            link.download = `我的柑橘藝術-${new Date().getTime()}.png`;
+            link.href = canvas.toDataURL();
+            link.click();
+        }
+    </script>
+</body>
+</html>
